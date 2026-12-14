@@ -64,8 +64,17 @@ if (Test-Path $envFile) {
 }
 $env:LABGUARD_LLM_API_KEY = $apiKey
 $env:LABGUARD_LLM_ENABLED = 'true'
-$env:LABGUARD_MQTT_USERNAME = 'labguard'
-$env:LABGUARD_MQTT_PASSWORD = 'LgMqtt@2026'
+$credFile = Join-Path $root 'teammate-kit\broker\credentials.txt'
+$mqttUser = 'labguard'
+$mqttPass = ''
+if (Test-Path $credFile) {
+    foreach ($line in Get-Content $credFile -Encoding UTF8) {
+        if ($line -match '^\s*username\s*=\s*(.+)$') { $mqttUser = $Matches[1].Trim() }
+        if ($line -match '^\s*password\s*=\s*(.+)$') { $mqttPass = $Matches[1].Trim() }
+    }
+}
+$env:LABGUARD_MQTT_USERNAME = $mqttUser
+$env:LABGUARD_MQTT_PASSWORD = $mqttPass
 $env:LABGUARD_RDS_ENABLED = 'true'
 $env:LABGUARD_RDS_PASSWORD = '123'
 $env:LAYA_MODEL_DIR = Join-Path $root 'laya-service\models\labguard-laya'
