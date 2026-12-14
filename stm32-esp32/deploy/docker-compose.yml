@@ -1,0 +1,43 @@
+version: "3.9"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: labguard-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  redis:
+    image: redis:7-alpine
+    container_name: labguard-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+
+  labguard-web:
+    image: python:3.12-slim
+    container_name: labguard-web
+    restart: unless-stopped
+    working_dir: /app/server
+    volumes:
+      - ..:/app
+    env_file:
+      - ./credentials.env
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mosquitto
+      - redis
+    command:
+      [
+        "python",
+        "web_dashboard.py",
+        "--mqtt-host", "mosquitto",
+        "--mqtt-port", "1883",
+        "--web-host", "0.0.0.0",
+        "--web-port", "8080"
+      ]

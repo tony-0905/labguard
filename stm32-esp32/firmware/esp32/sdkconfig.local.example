@@ -1,0 +1,8 @@
+# Copy this file to sdkconfig.local (gitignored) and fill in your real 2.4 GHz Wi-Fi and MQTT Broker credentials.
+# Keep comments ASCII-only for ESP-IDF kconfgen compatibility on Windows.
+CONFIG_LABGUARD_WIFI_SSID="YOUR_24G_WIFI_SSID"
+CONFIG_LABGUARD_WIFI_PASSWORD="YOUR_WIFI_PASSWORD"
+CONFIG_LABGUARD_MQTT_URI="mqtt://192.168.137.1:1883"
+CONFIG_LABGUARD_MQTT_USERNAME="labguard"
+CONFIG_LABGUARD_MQTT_PASSWORD="CHANGE_ME_PASSWORD"
+CONFIG_LABGUARD_MQTT_CLIENT_ID="esp32-lab-01"

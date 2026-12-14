@@ -1,0 +1,33 @@
+# 编译产物与缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# ESP32 构建与本地凭据
+firmware/esp32/build/
+firmware/esp32/build_ide/
+firmware/esp32/build_output/
+firmware/esp32/sdkconfig
+firmware/esp32/sdkconfig.old
+firmware/esp32/sdkconfig.local
+firmware/esp32/managed_components/
+
+# STM32 Keil 构建产物
+firmware/stm32/Objects/
+firmware/stm32/Listings/
+firmware/stm32/DebugConfig/
+firmware/stm32/*.uvguix.*
+firmware/stm32/*.scvd
+firmware/stm32/keil_build.log
+
+# 运行时数据与本地凭据
+*.env
+!deploy/credentials.example.env
+runtime_data/
+*.db
+*.sqlite
+*.sqlite3
+*.log

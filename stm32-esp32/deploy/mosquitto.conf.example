@@ -1,0 +1,11 @@
+# Mosquitto 生产/联调参考配置（复制为 mosquitto.conf 后使用）
+listener 1883 0.0.0.0
+
+# 生产或正式比赛请关闭匿名访问，并使用 mosquitto_passwd 生成密码文件：
+#   mosquitto_passwd -c /mosquitto/config/passwd labguard
+allow_anonymous false
+password_file /mosquitto/config/passwd
+
+persistence true
+persistence_location /mosquitto/data/
+log_dest stdout

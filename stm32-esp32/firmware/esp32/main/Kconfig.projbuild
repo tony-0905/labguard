@@ -1,0 +1,82 @@
+menu "LabGuard Gateway v2"
+
+    config LABGUARD_WIFI_SSID
+        string "Wi-Fi SSID (2.4 GHz)"
+        default "along"
+        help
+            请在 sdkconfig.local 中覆盖真实 2.4 GHz Wi-Fi 名称，切勿将真实密码提交至 Git。
+
+    config LABGUARD_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "12332144"
+
+    config LABGUARD_MQTT_URI
+        string "MQTT broker URI"
+        default "mqtt://192.168.137.1:1883"
+        help
+            使用 mqtt:// 连接普通 TCP，使用 mqtts:// 连接 TLS。
+
+    config LABGUARD_MQTT_USERNAME
+        string "MQTT username"
+        default "labguard"
+
+    config LABGUARD_MQTT_PASSWORD
+        string "MQTT password"
+        default "LgMqtt@2026"
+
+    config LABGUARD_MQTT_CLIENT_ID
+        string "MQTT client id"
+        default "esp32-lab-01"
+
+    config LABGUARD_UART_PORT
+        int "UART port number"
+        range 1 2
+        default 1
+
+    config LABGUARD_UART_TX_GPIO
+        int "UART TX GPIO connected to STM32 PA10/RX"
+        range 0 39
+        default 25
+
+    config LABGUARD_UART_RX_GPIO
+        int "UART RX GPIO connected to STM32 PA9/TX"
+        range 0 39
+        default 26
+
+    config LABGUARD_TELEMETRY_INTERVAL_MS
+        int "Normal MQTT telemetry throttle interval (ms)"
+        range 1000 60000
+        default 5000
+        help
+            常态遥测节流间隔。收到 ACK、op=get、安全态切换、烟雾>=50% 或执行器变化时自动突破节流立即上报。
+
+    config LABGUARD_PING_INTERVAL_MS
+        int "UART heartbeat PING interval to STM32 (ms)"
+        range 1000 30000
+        default 3000
+
+    config LABGUARD_COMMAND_TIMEOUT_MS
+        int "STM32 command ACK timeout (ms)"
+        range 1000 30000
+        default 5000
+
+    config LABGUARD_STM32_OFFLINE_MS
+        int "Mark STM32 offline after inactivity (ms)"
+        range 5000 120000
+        default 15000
+
+    config LABGUARD_OLED_ENABLE
+        bool "Enable SSD1306 OLED status display"
+        default y
+
+    config LABGUARD_OLED_SDA_GPIO
+        int "OLED I2C SDA GPIO"
+        range 0 39
+        default 21
+
+    config LABGUARD_OLED_SCL_GPIO
+        int "OLED I2C SCL GPIO"
+        range 0 39
+        default 22
+
+endmenu

@@ -1,0 +1,9 @@
+CompileFlags:
+  CompilationDatabase: build_ide
+  Remove:
+    - -mlongcalls
+    - -fstrict-volatile-bitfields
+    - -fno-tree-switch-conversion
+    - -fno-jump-tables
+    - -Wno-frame-address
+    - -Wno-old-style-declaration
