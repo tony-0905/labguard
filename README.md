@@ -62,7 +62,6 @@ labguard-edge/                 Spring Boot 2.7 / Java 11 边缘进程
   src/main/resources/          application.yml / application-cloud.yml
   docs/                        部署、SQL、联调说明
 laya-service/                  laya 本地推理服务（Python）
-teammate-kit/                  电脑端 MQTT 控制台与记录器
 .codeartsdoer/skills/          项目级 Skill（3 个）
 .codeartsdoer/rule/            项目级规则
 ```
