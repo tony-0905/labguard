@@ -73,7 +73,7 @@ teammate-kit/                  电脑端 MQTT 控制台与记录器
 cd labguard-edge
 
 # 构建（本机 Maven 默认仓库不可写，必须指定可写仓库）
-mvn -B -ntp "-Dmaven.repo.local=C:/Users/lenovo/.m2/repository" -DskipTests package
+mvn -B -ntp "-Dmaven.repo.local=$env:USERPROFILE/.m2/repository" -DskipTests package
 
 # 凭据只从环境变量注入
 $env:LABGUARD_MQTT_USERNAME = "labguard"
@@ -146,7 +146,7 @@ POST /api/command
 
 ```powershell
 cd labguard-edge
-mvn -B -ntp "-Dmaven.repo.local=C:/Users/lenovo/.m2/repository" test
+mvn -B -ntp "-Dmaven.repo.local=$env:USERPROFILE/.m2/repository" test
 ```
 
 覆盖：状态文本唯一化、评估门控、laya 融合/降级、联锁、命令状态机与超时、去重、
