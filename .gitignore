@@ -28,3 +28,6 @@ target/
 
 # CodeArts 本地代码索引缓存（skills/rule 仍需提交）
 **/.codeartsdoer/.codebase/
+
+# 本地演示视频（单独附件）
+*.mp4
