@@ -1,0 +1,51 @@
+# 华为云环境覆盖配置
+# 用法：java -jar app.jar --spring.profiles.active=cloud
+# 敏感值全部走环境变量，不写进仓库。
+
+server:
+  port: 8080
+
+spring:
+  redis:
+    host: ${REDIS_HOST}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: 2s
+
+labguard:
+  mqtt:
+    enabled: true
+    broker-url: ${LABGUARD_MQTT_BROKER_URL}
+    client-id: labguard-edge-cloud
+    username: ${LABGUARD_MQTT_USERNAME:}
+    password: ${LABGUARD_MQTT_PASSWORD:}
+  rds:
+    enabled: true
+    url: ${LABGUARD_RDS_URL}
+    username: ${LABGUARD_RDS_USERNAME}
+    password: ${LABGUARD_RDS_PASSWORD}
+    table: labguard_audit
+  obs:
+    enabled: true
+    endpoint: ${LABGUARD_OBS_ENDPOINT}
+    ak: ${LABGUARD_OBS_AK}
+    sk: ${LABGUARD_OBS_SK}
+    bucket: ${LABGUARD_OBS_BUCKET}
+    prefix: labguard/audit/
+  iotda:
+    enabled: true
+    server-uri: ${LABGUARD_IOTDA_URI}
+    device-id: ${LABGUARD_IOTDA_DEVICE_ID}
+    secret: ${LABGUARD_IOTDA_SECRET}
+    service-id: env
+  laya:
+    enabled: ${LABGUARD_LAYA_ENABLED:false}
+    url: ${LABGUARD_LAYA_URL:http://127.0.0.1:8765/predict}
+  llm:
+    enabled: ${LABGUARD_LLM_ENABLED:false}
+    provider: ${LABGUARD_LLM_PROVIDER:deepseek}
+    base-url: ${LABGUARD_LLM_BASE_URL:https://api.deepseek.com}
+    api-key: ${LABGUARD_LLM_API_KEY:}
+    model: ${LABGUARD_LLM_MODEL:deepseek-chat}
+  pipeline:
+    auto-command-enabled: ${LABGUARD_AUTO_COMMAND:false}

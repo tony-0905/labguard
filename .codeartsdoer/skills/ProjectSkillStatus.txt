@@ -1,0 +1,3 @@
+lab-telemetry-feature=true
+lab-safety-interlock=true
+lab-env-assess=true

@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>实时态势与边缘决策 | 华为云 · LabGuard 实验室环境边缘智能控制台</title>
+  <link rel="stylesheet" href="css/huawei-console.css">
+</head>
+<body>
+  <a href="#main-heading" class="skip-link visually-hidden">跳至主内容区</a>
+
+  <div id="app" v-cloak class="hw-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
+    <!-- 顶部全局控制台导航栏 (48px 华为云深炭黑顶栏) -->
+    <header class="hw-topbar">
+      <div class="hw-topbar-left">
+        <button type="button" class="hw-topbar-toggle" @click="toggleSidebar"
+                :aria-expanded="String(!sidebarCollapsed)" aria-label="展开或收起左侧导航栏">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 5h14M3 10h14M3 15h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <div class="hw-brand">
+          <span class="hw-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <path fill="#C7000B" d="M12 2L3 6.2v6.1c0 5.1 3.8 9.7 9 10.7 5.2-1 9-5.6 9-10.7V6.2L12 2z"/>
+              <path fill="#FFFFFF" d="M12 6.4l4.8 2.3v3.4c0 2.9-2 5.5-4.8 6.3-2.8-.8-4.8-3.4-4.8-6.3V8.7L12 6.4z" opacity="0.92"/>
+              <circle cx="12" cy="12" r="2.2" fill="#C7000B"/>
+            </svg>
+          </span>
+          <span class="hw-brand-vendor">HUAWEI CLOUD</span>
+          <span class="hw-brand-divider" aria-hidden="true"></span>
+          <span class="hw-brand-product">LabGuard 实验室环境边缘智能</span>
+        </div>
+
+        <div class="hw-region-pill" title="部署区域与边缘节点标识">
+          <span class="hw-region-dot" aria-hidden="true"></span>
+          <span>华北-北京四 (cn-north-4)</span>
+          <span class="hw-region-sep">|</span>
+          <span class="hw-mono">esp32-lab-01</span>
+        </div>
+      </div>
+
+      <div class="hw-topbar-right">
+        <div class="hw-link-pills" aria-label="云边链路在线状态">
+          <span class="hw-pill" :class="links.mqttConnected ? 'is-ok' : 'is-err'">
+            <i class="hw-dot" aria-hidden="true"></i>MQTT
+          </span>
+          <span class="hw-pill" :class="boolClass(links.esp32Online)">
+            <i class="hw-dot" aria-hidden="true"></i>ESP32
+          </span>
+          <span class="hw-pill" :class="boolClass(links.stm32Online)">
+            <i class="hw-dot" aria-hidden="true"></i>STM32
+          </span>
+          <span class="hw-pill" :class="layaPillClass">
+            <i class="hw-dot" aria-hidden="true"></i>{{ layaPillText }}
+          </span>
+          <span class="hw-pill" :class="llmPillClass" :title="links.llmModel || 'DeepSeek'">
+            <i class="hw-dot" aria-hidden="true"></i>{{ llmPillText }}
+          </span>
+          <span class="hw-pill" :class="links.redisHealthy ? 'is-ok' : 'is-warn'">
+            <i class="hw-dot" aria-hidden="true"></i>Redis
+          </span>
+          <span class="hw-pill" :class="rdsPillClass">
+            <i class="hw-dot" aria-hidden="true"></i>{{ rdsPillText }}
+          </span>
+        </div>
+
+        <div class="hw-clock hw-mono" title="最新帧序号与服务器时间">
+          <span v-if="latestTelemetry && latestTelemetry.seq != null" class="hw-seq-tag">SEQ #{{ latestTelemetry.seq }}</span>
+          <span>{{ formatTime(status.serverTime) }}</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 一级安全联锁 / 物理急停全局横幅 -->
+    <div v-if="isEstop || isInterlockTriggered" role="alert" class="hw-safety-banner">
+      <div class="hw-safety-banner-inner">
+        <span class="hw-safety-badge">一级安全联锁</span>
+        <span v-if="isEstop">
+          现场物理急停按钮（PB1）已锁存，三路执行器已强制归零，远程 SET 控制已锁定。请现场排除隐患后按下 PB11 复位解锁。
+        </span>
+        <span v-else>
+          边缘毫秒级安全联锁已触发：{{ interlockReasonsText }}（优先级高于模型评估，不依赖网络与大模型）。
+        </span>
+      </div>
+    </div>
+
+    <!-- 主体两栏：左侧服务导航 + 右侧控制台工作区 -->
+    <div class="hw-body">
+      <aside class="hw-sidebar">
+        <div class="hw-sidebar-head">
+          <span class="hw-sidebar-title">边缘智能控制台</span>
+          <span class="hw-sidebar-sub">协议 v1.1 · DevUI</span>
+        </div>
+
+        <nav class="hw-nav" aria-label="控制台功能视图">
+          <button type="button" class="hw-nav-item" :class="{ 'is-active': activeTab === 'overview' }"
+                  :aria-current="activeTab === 'overview' ? 'page' : null" @click="switchTab('overview')">
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="2.5" y="2.5" width="6" height="6" rx="1"/>
+              <rect x="11.5" y="2.5" width="6" height="6" rx="1"/>
+              <rect x="2.5" y="11.5" width="6" height="6" rx="1"/>
+              <rect x="11.5" y="11.5" width="6" height="6" rx="1"/>
+            </svg>
+            <span class="hw-nav-label">实时态势与决策</span>
+          </button>
+
+          <button type="button" class="hw-nav-item" :class="{ 'is-active': activeTab === 'history' }"
+                  :aria-current="activeTab === 'history' ? 'page' : null" @click="switchTab('history')">
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M3 15.5h14M4.5 12.5l3.5-4 3 2.5 4.5-6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="hw-nav-label">历史遥测回放</span>
+          </button>
+
+          <button type="button" class="hw-nav-item" :class="{ 'is-active': activeTab === 'audit' }"
+                  :aria-current="activeTab === 'audit' ? 'page' : null" @click="switchTab('audit')">
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M5 3.5h10a1 1 0 011 1v11a1 1 0 01-1 1H5a1 1 0 01-1-1v-11a1 1 0 011-1z"/>
+              <path d="M7 7.5h6M7 10.5h6M7 13.5h4" stroke-linecap="round"/>
+            </svg>
+            <span class="hw-nav-label">指令与安全审计</span>
+          </button>
+
+          <button type="button" class="hw-nav-item" :class="{ 'is-active': activeTab === 'pareto' }"
+                  :aria-current="activeTab === 'pareto' ? 'page' : null" @click="switchTab('pareto')">
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="5" cy="14" r="2"/>
+              <circle cx="10" cy="7" r="2"/>
+              <circle cx="15.5" cy="11.5" r="2"/>
+              <path d="M6.3 12.4l2.5-3.8M11.6 8.2l2.4 2.1"/>
+            </svg>
+            <span class="hw-nav-label">云边架构与门控沙盒</span>
+          </button>
+        </nav>
+
+        <div class="hw-sidebar-footer">
+          <div class="hw-auto-card">
+            <div class="hw-auto-row">
+              <span class="hw-auto-label">Laya 自动闭环</span>
+              <button type="button" class="hw-switch" :class="{ 'is-on': links.autoCommandEnabled }"
+                      role="switch" :aria-checked="String(!!links.autoCommandEnabled)"
+                      aria-label="切换 Laya 自动闭环控制开关"
+                      :disabled="togglingAuto" @click="toggleAutoCommand">
+                <span class="hw-switch-knob"></span>
+              </button>
+            </div>
+            <p class="hw-auto-hint">
+              {{ links.autoCommandEnabled ? '已托管：ACT/联锁将自动下发执行器命令' : '观察模式：仅实时评估与审计，人工下发控制' }}
+            </p>
+          </div>
+
+          <div class="hw-persist-mini">
+            <div class="hw-persist-row">
+              <span>落库遥测</span>
+              <strong class="hw-mono">{{ persistenceStats.writtenTelemetry || 0 }}</strong>
+            </div>
+            <div class="hw-persist-row">
+              <span>命令 / 审计</span>
+              <strong class="hw-mono">{{ persistenceStats.writtenCommand || 0 }} / {{ persistenceStats.writtenAudit || 0 }}</strong>
+            </div>
+            <div class="hw-persist-row" v-if="(persistenceStats.droppedTelemetry || 0) > 0">
+              <span>降级丢弃</span>
+              <strong class="hw-mono hw-text-danger">{{ persistenceStats.droppedTelemetry }}</strong>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="hw-main">
+        <!-- 页面标题与快捷操作栏 -->
+        <div class="hw-page-header">
+          <div>
+            <div class="hw-breadcrumb">
+              <span>实验室边缘智能</span>
+              <span aria-hidden="true">/</span>
+              <span>{{ currentTabMeta.title }}</span>
+            </div>
+            <h1 id="main-heading" tabindex="-1" class="hw-page-title">{{ currentTabMeta.title }}</h1>
+          </div>
+
+          <div class="hw-page-actions">
+            <span class="hw-refresh-meta hw-mono">
+              <span class="hw-live-pulse" :class="{ 'is-stale': isTelemetryStale }" aria-hidden="true"></span>
+              {{ lastTelemetryAgo }}
+            </span>
+            <button type="button" class="hw-btn hw-btn-default" @click="sendGetTelemetry" :disabled="sendingGet">
+              {{ sendingGet ? '拉取中...' : '主动拉取遥测 (GET)' }}
+            </button>
+            <button type="button" class="hw-btn hw-btn-danger" @click="openStopModal" :disabled="sendingStop">
+              紧急停止 (STOP)
+            </button>
+          </div>
+        </div>
+
+        <!-- ==================== 视图 1：实时态势与边缘决策 ==================== -->
+        <div v-show="activeTab === 'overview'" class="hw-view">
+          <!-- 第一行：四维传感 KPI 卡片 -->
+          <section class="hw-kpi-grid" aria-label="实验室实时环境传感指标">
+            <!-- 温度 -->
+            <article class="hw-card hw-kpi-card" :class="metricStatusClass(tempVal, targets.tempMin, targets.tempMax)">
+              <div class="hw-kpi-head">
+                <span class="hw-kpi-name">环境温度</span>
+                <span class="hw-tag" :class="metricTagClass(tempVal, targets.tempMin, targets.tempMax)">
+                  {{ metricStatusLabel(tempVal, targets.tempMin, targets.tempMax) }}
+                </span>
+              </div>
+              <div class="hw-kpi-value-row">
+                <span class="hw-kpi-value hw-mono">{{ fmtNum(tempVal, 1) }}</span>
+                <span class="hw-kpi-unit">°C</span>
+                <span class="hw-kpi-delta hw-mono" v-if="tempDelta !== null" :class="deltaClass(tempDelta)">
+                  {{ fmtSigned(tempDelta, 1) }}
+                </span>
+              </div>
+              <div class="hw-range-bar" aria-hidden="true">
+                <div class="hw-range-safe" :style="safeBandStyle(0, 45, targets.tempMin, targets.tempMax)"></div>
+                <div class="hw-range-pin" v-if="tempVal !== null" :style="pinStyle(0, 45, tempVal)"></div>
+              </div>
+              <div class="hw-kpi-foot">
+                <span>目标区间 <strong class="hw-mono">{{ targets.tempMin }}–{{ targets.tempMax }} °C</strong></span>
+                <span class="hw-muted">AHT20</span>
+              </div>
+            </article>
+
+            <!-- 湿度 -->
+            <article class="hw-card hw-kpi-card" :class="metricStatusClass(humVal, targets.humidityMin, targets.humidityMax)">
+              <div class="hw-kpi-head">
+                <span class="hw-kpi-name">相对湿度</span>
+                <span class="hw-tag" :class="metricTagClass(humVal, targets.humidityMin, targets.humidityMax)">
+                  {{ metricStatusLabel(humVal, targets.humidityMin, targets.humidityMax) }}
+                </span>
+              </div>
+              <div class="hw-kpi-value-row">
+                <span class="hw-kpi-value hw-mono">{{ fmtNum(humVal, 1) }}</span>
+                <span class="hw-kpi-unit">%RH</span>
+                <span class="hw-kpi-delta hw-mono" v-if="humDelta !== null" :class="deltaClass(humDelta)">
+                  {{ fmtSigned(humDelta, 1) }}
+                </span>
+              </div>
+              <div class="hw-range-bar" aria-hidden="true">
+                <div class="hw-range-safe" :style="safeBandStyle(0, 100, targets.humidityMin, targets.humidityMax)"></div>
+                <div class="hw-range-pin" v-if="humVal !== null" :style="pinStyle(0, 100, humVal)"></div>
+              </div>
+              <div class="hw-kpi-foot">
+                <span>目标区间 <strong class="hw-mono">{{ targets.humidityMin }}–{{ targets.humidityMax }} %</strong></span>
+                <span class="hw-muted">AHT20</span>
+              </div>
+            </article>
+
+            <!-- 光照（相对亮度 %） -->
+            <article class="hw-card hw-kpi-card" :class="metricStatusClass(luxVal, targets.luxMin, targets.luxMax)">
+              <div class="hw-kpi-head">
+                <span class="hw-kpi-name">相对亮度</span>
+                <span class="hw-tag" :class="metricTagClass(luxVal, targets.luxMin, targets.luxMax)">
+                  {{ metricStatusLabel(luxVal, targets.luxMin, targets.luxMax) }}
+                </span>
+              </div>
+              <div class="hw-kpi-value-row">
+                <span class="hw-kpi-value hw-mono">{{ fmtNum(luxVal, 0) }}</span>
+                <span class="hw-kpi-unit">%</span>
+                <span class="hw-kpi-delta hw-mono" v-if="luxDelta !== null" :class="deltaClass(luxDelta)">
+                  {{ fmtSigned(luxDelta, 0) }}
+                </span>
+              </div>
+              <div class="hw-range-bar" aria-hidden="true">
+                <div class="hw-range-safe" :style="safeBandStyle(0, 100, targets.luxMin, targets.luxMax)"></div>
+                <div class="hw-range-pin" v-if="luxVal !== null" :style="pinStyle(0, 100, luxVal)"></div>
+              </div>
+              <div class="hw-kpi-foot">
+                <span>目标区间 <strong class="hw-mono">{{ targets.luxMin }}–{{ targets.luxMax }} %</strong></span>
+                <span class="hw-muted">PA4 LDR</span>
+              </div>
+            </article>
+
+            <!-- 烟雾浓度（% 阈值 >=50 报警） -->
+            <article class="hw-card hw-kpi-card" :class="smokeCardClass">
+              <div class="hw-kpi-head">
+                <span class="hw-kpi-name">MQ-2 烟雾浓度</span>
+                <span class="hw-tag" :class="smokeTagClass">{{ smokeStatusLabel }}</span>
+              </div>
+              <div class="hw-kpi-value-row">
+                <span class="hw-kpi-value hw-mono">{{ fmtNum(smokeVal, 0) }}</span>
+                <span class="hw-kpi-unit">%</span>
+                <span class="hw-kpi-delta hw-mono" v-if="smokeDelta !== null" :class="deltaClass(smokeDelta)">
+                  {{ fmtSigned(smokeDelta, 0) }}
+                </span>
+              </div>
+              <div class="hw-range-bar hw-range-bar-danger" aria-hidden="true">
+                <div class="hw-range-threshold" :style="{ left: Math.min(100, targets.smokeThresholdPpm) + '%' }"></div>
+                <div class="hw-range-fill-danger" v-if="smokeVal !== null" :style="{ width: Math.min(100, Math.max(0, smokeVal)) + '%' }"></div>
+              </div>
+              <div class="hw-kpi-foot">
+                <span>硬联锁阈值 <strong class="hw-mono hw-text-danger">≥ {{ targets.smokeThresholdPpm }} %</strong></span>
+                <span class="hw-muted">底噪 ~27%</span>
+              </div>
+            </article>
+          </section>
+
+          <!-- 主工作区：左右双列独立纵向堆叠（彻底消除等高拉伸空白，两列自然齐平） -->
+          <div class="hw-overview-columns">
+            <!-- 左列：实时趋势图 + 三路执行器控制舱 -->
+            <div class="hw-col-stack">
+              <section class="hw-card">
+                <div class="hw-card-header">
+                  <div>
+                    <h2 class="hw-card-title">实时多维传感趋势（最近 5 分钟 · Redis 滑动窗口）</h2>
+                    <p class="hw-card-sub">左轴温度 (°C) · 右轴湿度 / 相对亮度 / 烟雾 (%) · 含 50% 硬件烟雾红线</p>
+                  </div>
+                  <div class="hw-card-tools">
+                    <span class="hw-chip hw-mono">样本 {{ realtimeWindow.length }} / 60</span>
+                    <span class="hw-chip" v-if="latestTelemetry && latestTelemetry.source">来源 {{ latestTelemetry.source }}</span>
+                  </div>
+                </div>
+                <div ref="realtimeChartEl" class="hw-chart-box" aria-label="实验室最近五分钟传感器实时折线图"></div>
+                <div class="hw-chart-stats hw-mono" v-if="windowStats">
+                  <span>温度 {{ windowStats.tempMin }}–{{ windowStats.tempMax }}°C（均 {{ windowStats.tempAvg }}）</span>
+                  <span>湿度均 {{ windowStats.humAvg }}%</span>
+                  <span>亮度均 {{ windowStats.luxAvg }}%</span>
+                  <span>烟雾峰值 <strong :class="{ 'hw-text-danger': windowStats.smokeMax >= targets.smokeThresholdPpm }">{{ windowStats.smokeMax }}%</strong></span>
+                </div>
+              </section>
+
+              <section class="hw-card">
+                <div class="hw-card-header">
+                  <div>
+                    <h2 class="hw-card-title">三路执行器协同控制舱（ESP32 v1.1 绝对目标）</h2>
+                    <p class="hw-card-sub">同步携带 window / fan / light 三路整数目标，QoS 1 天然幂等 · 单条 set 串行等 ACK</p>
+                  </div>
+                  <div class="hw-preset-group">
+                    <button type="button" class="hw-btn hw-btn-xs" @click="applyPreset(0, 0, 0)">全关</button>
+                    <button type="button" class="hw-btn hw-btn-xs" @click="applyPreset(100, 80, 0)">通风降温</button>
+                    <button type="button" class="hw-btn hw-btn-xs" @click="applyPreset(30, 20, 75)">标准照明</button>
+                    <button type="button" class="hw-btn hw-btn-xs" @click="syncSlidersFromHardware">同步实测</button>
+                  </div>
+                </div>
+
+                <div class="hw-actuator-list">
+                  <!-- 窗户 -->
+                  <div class="hw-actuator-row">
+                    <div class="hw-actuator-meta">
+                      <label for="slider-window" class="hw-actuator-name">窗户舵机 (window_pct · PA0)</label>
+                      <span class="hw-actual-pill hw-mono">硬件实测 {{ fmtNum(actualWindow, 0) }}%</span>
+                    </div>
+                    <div class="hw-slider-line">
+                      <input id="slider-window" type="range" min="0" max="100" step="1"
+                             v-model.number="cmdTarget.windowPct" @input="slidersDirty = true"
+                             :disabled="isEstop">
+                      <input type="number" min="0" max="100" class="hw-num-input hw-mono"
+                             aria-label="窗户目标开度百分比"
+                             v-model.number="cmdTarget.windowPct" @input="slidersDirty = true"
+                             :disabled="isEstop">
+                      <span class="hw-unit-pct">%</span>
+                    </div>
+                  </div>
+
+                  <!-- 风扇 -->
+                  <div class="hw-actuator-row">
+                    <div class="hw-actuator-meta">
+                      <label for="slider-fan" class="hw-actuator-name">排风风扇 (fan_pct · PA6)</label>
+                      <span class="hw-actual-pill hw-mono">硬件实测 {{ fmtNum(actualFan, 0) }}%</span>
+                    </div>
+                    <div class="hw-slider-line">
+                      <input id="slider-fan" type="range" min="0" max="100" step="1"
+                             v-model.number="cmdTarget.fanPct" @input="slidersDirty = true"
+                             :disabled="isEstop">
+                      <input type="number" min="0" max="100" class="hw-num-input hw-mono"
+                             aria-label="风扇目标转速百分比"
+                             v-model.number="cmdTarget.fanPct" @input="slidersDirty = true"
+                             :disabled="isEstop">
+                      <span class="hw-unit-pct">%</span>
+                    </div>
+                  </div>
+
+                  <!-- 灯光 -->
+                  <div class="hw-actuator-row">
+                    <div class="hw-actuator-meta">
+                      <label for="slider-light" class="hw-actuator-name">LED 照明 (light_pct · PA7)</label>
+                      <span class="hw-actual-pill hw-mono">硬件实测 {{ fmtNum(actualLight, 0) }}%</span>
+                    </div>
+                    <div class="hw-slider-line">
+                      <input id="slider-light" type="range" min="0" max="100" step="1"
+                             v-model.number="cmdTarget.lightPct" @input="slidersDirty = true"
+                             :disabled="isEstop">
+                      <input type="number" min="0" max="100" class="hw-num-input hw-mono"
+                             aria-label="照明目标亮度百分比"
+                             v-model.number="cmdTarget.lightPct" @input="slidersDirty = true"
+                             :disabled="isEstop">
+                      <span class="hw-unit-pct">%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="hw-control-actions">
+                  <button type="button" class="hw-btn hw-btn-primary"
+                          @click="sendSetCommand"
+                          :disabled="isEstop || setInflight || sendingSet">
+                    {{ setInflight ? '等待 STM32 ACK 中...' : (sendingSet ? '下发中...' : '下发控制指令 (SET)') }}
+                  </button>
+                  <button type="button" class="hw-btn hw-btn-default" @click="sendGetTelemetry" :disabled="sendingGet">
+                    拉取遥测 (GET)
+                  </button>
+                  <button type="button" class="hw-btn hw-btn-danger-outline" @click="openStopModal" :disabled="sendingStop">
+                    急停抢占 (STOP)
+                  </button>
+                </div>
+
+                <!-- 当前命令闭环追踪条（ACK + 后续 seq 物理复核） -->
+                <div v-if="activeCommand" class="hw-cmd-tracker">
+                  <div class="hw-cmd-tracker-row">
+                    <span class="hw-mono hw-cmd-id">{{ activeCommand.id }}</span>
+                    <span class="hw-tag" :class="cmdStateClass(activeCommand.state)">{{ activeCommand.state }}</span>
+                    <span class="hw-muted" v-if="activeCommand.op === 'set'">
+                      目标 W={{ activeCommand.windowPct }}% / F={{ activeCommand.fanPct }}% / L={{ activeCommand.lightPct }}%
+                    </span>
+                    <span class="hw-muted" v-else>操作 {{ activeCommand.op.toUpperCase() }}</span>
+                  </div>
+                  <div class="hw-cmd-tracker-foot">
+                    <span v-if="activeCommand.error" class="hw-text-danger">原因：{{ activeCommand.error }}</span>
+                    <span v-else-if="activeCommandVerifiedSeq" class="hw-verified-badge">
+                      物理闭环已复核：新遥测 SEQ #{{ activeCommandVerifiedSeq }} 执行器回读与目标一致
+                    </span>
+                    <span v-else-if="activeCommand.state === 'APPLIED'" class="hw-muted">
+                      STM32 已应用 PWM 输出，正等待下一帧更大 SEQ 遥测复核物理状态...
+                    </span>
+                    <span v-else class="hw-muted">{{ activeCommandMessage }}</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- 右列：Laya + DeepSeek 决策舱 + 最近指令/硬件事件 -->
+            <div class="hw-col-stack">
+              <section class="hw-card hw-laya-card">
+                <div class="hw-card-header">
+                  <div>
+                    <h2 class="hw-card-title">Laya 实时决策与不确定性门控</h2>
+                    <p class="hw-card-sub">lab-telemetry-feature → lab-safety-interlock → lab-env-assess → DeepSeek</p>
+                  </div>
+                  <div class="hw-card-tools">
+                    <span class="hw-tag" :class="gateMetrics && gateMetrics.layaHit ? 'is-ok' : 'is-neutral'">
+                      {{ gateMetrics && gateMetrics.layaHit ? 'Laya 实机推理' : '规则兜底' }}
+                    </span>
+                    <button type="button" class="hw-btn hw-btn-xs"
+                            @click="triggerLlmReview(false)"
+                            :disabled="llmRequesting || links.llmInFlight">
+                      {{ (llmRequesting || links.llmInFlight) ? '复核中...' : '请 DeepSeek 复核' }}
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="latestAssessment" class="hw-laya-body">
+                  <div class="hw-verdict-box" :class="actionBoxClass(latestAssessment.action)">
+                    <div class="hw-verdict-left">
+                      <span class="hw-verdict-code hw-mono">{{ latestAssessment.action }}</span>
+                      <span class="hw-verdict-desc">{{ actionDesc(latestAssessment.action) }}</span>
+                    </div>
+                    <span class="hw-verdict-interlock" :class="isInterlockTriggered ? 'is-danger' : 'is-safe'">
+                      {{ isInterlockTriggered ? '安全联锁已触发' : '联锁检查通过' }}
+                    </span>
+                  </div>
+
+                  <!-- 三维指标条 -->
+                  <div class="hw-meters">
+                    <div class="hw-meter">
+                      <div class="hw-meter-head">
+                        <span>退化风险 (degradeRisk)</span>
+                        <strong class="hw-mono">{{ fmtNum(latestAssessment.degradeRisk, 3) }}</strong>
+                      </div>
+                      <div class="hw-meter-track">
+                        <div class="hw-meter-fill is-risk" :style="{ width: pctWidth(latestAssessment.degradeRisk) }"></div>
+                      </div>
+                    </div>
+                    <div class="hw-meter">
+                      <div class="hw-meter-head">
+                        <span>模型置信度 (confidence · 阈值 {{ operatingPoint.confidenceThreshold }})</span>
+                        <strong class="hw-mono">{{ fmtNum(latestAssessment.confidence, 3) }}</strong>
+                      </div>
+                      <div class="hw-meter-track">
+                        <div class="hw-meter-mark" :style="{ left: pctWidth(operatingPoint.confidenceThreshold) }"></div>
+                        <div class="hw-meter-fill is-conf" :style="{ width: pctWidth(latestAssessment.confidence) }"></div>
+                      </div>
+                    </div>
+                    <div class="hw-meter">
+                      <div class="hw-meter-head">
+                        <span>事件紧迫度 (urgency)</span>
+                        <strong class="hw-mono">{{ fmtNum(latestAssessment.urgency, 3) }}</strong>
+                      </div>
+                      <div class="hw-meter-track">
+                        <div class="hw-meter-fill is-urg" :style="{ width: pctWidth(latestAssessment.urgency) }"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 期望损失对账 -->
+                  <div v-if="gateMetrics" class="hw-loss-compare">
+                    <div class="hw-loss-item">
+                      <span class="hw-loss-label">本地动作期望损失 (actLoss)</span>
+                      <strong class="hw-mono">{{ fmtNum(gateMetrics.actLoss, 3) }}</strong>
+                    </div>
+                    <span class="hw-loss-vs">VS</span>
+                    <div class="hw-loss-item">
+                      <span class="hw-loss-label">云端升级损失 (escalateLoss)</span>
+                      <strong class="hw-mono">{{ fmtNum(gateMetrics.escalateLoss, 3) }}</strong>
+                    </div>
+                  </div>
+
+                  <!-- BuildStateText 唯一化状态文本 -->
+                  <div class="hw-state-text-block">
+                    <div class="hw-state-text-label">BuildStateText 唯一化状态文本（训练/推理同分布）</div>
+                    <code class="hw-state-text-code">{{ latestAssessment.stateText }}</code>
+                  </div>
+
+                  <!-- 决策依据 -->
+                  <ul class="hw-reasons" v-if="latestAssessment.reasons && latestAssessment.reasons.length">
+                    <li v-for="(reason, idx) in latestAssessment.reasons" :key="idx">{{ reason }}</li>
+                  </ul>
+
+                  <!-- DeepSeek 云端大模型复核建议卡片（模式 A：人工审核一键采纳下发） -->
+                  <div v-if="latestLlmReview" class="hw-llm-card" :class="'is-status-' + (latestLlmReview.status || 'PENDING').toLowerCase()">
+                    <div class="hw-llm-head">
+                      <div class="hw-llm-title-group">
+                        <span class="hw-tag is-primary">{{ latestLlmReview.model || 'DeepSeek' }} 云端复核</span>
+                        <span class="hw-tag" :class="llmRiskClass(latestLlmReview.riskLevel)" v-if="latestLlmReview.riskLevel">
+                          风险 {{ latestLlmReview.riskLevel }}
+                        </span>
+                        <span class="hw-tag" :class="llmStatusClass(latestLlmReview.status)">
+                          {{ llmStatusLabel(latestLlmReview.status) }}
+                        </span>
+                      </div>
+                      <span class="hw-mono hw-muted">
+                        {{ latestLlmReview.trigger === 'escalate' ? 'ESCALATE 升级' : '人工复核' }}
+                        <template v-if="latestLlmReview.latencyMs"> · {{ latestLlmReview.latencyMs }}ms</template>
+                      </span>
+                    </div>
+
+                    <template v-if="latestLlmReview.status === 'FAILED'">
+                      <p class="hw-llm-error">调用失败（已降级，不影响边缘闭环）：{{ latestLlmReview.error }}</p>
+                    </template>
+                    <template v-else>
+                      <p class="hw-llm-diagnosis">{{ latestLlmReview.diagnosis }}</p>
+                      <p class="hw-llm-reason">{{ latestLlmReview.reasoning }}</p>
+                      <div class="hw-llm-plan">
+                        <span>建议动作：<strong class="hw-mono">{{ latestLlmReview.recommendedAction }}</strong></span>
+                        <span v-if="latestLlmReview.recommendedAction === 'SET'" class="hw-mono">
+                          窗 {{ latestLlmReview.windowPct }}% / 扇 {{ latestLlmReview.fanPct }}% / 灯 {{ latestLlmReview.lightPct }}%
+                        </span>
+                      </div>
+                      <div v-if="latestLlmReview.status === 'PENDING'" class="hw-llm-actions">
+                        <button type="button" class="hw-btn hw-btn-primary hw-btn-xs"
+                                @click="adoptLlmReview(latestLlmReview)"
+                                :disabled="llmActing || (isEstop && latestLlmReview.recommendedAction === 'SET')">
+                          {{ llmActing ? '执行中...' : (latestLlmReview.recommendedAction === 'NOOP' ? '确认保持观察' : '一键采纳并下发') }}
+                        </button>
+                        <button type="button" class="hw-btn hw-btn-xs"
+                                @click="dismissLlmReview(latestLlmReview)" :disabled="llmActing">
+                          忽略建议
+                        </button>
+                      </div>
+                      <div v-else-if="latestLlmReview.status === 'ADOPTED'" class="hw-verified-badge">
+                        已采纳执行<span v-if="latestLlmReview.adoptedCommandId" class="hw-mono">（命令 {{ latestLlmReview.adoptedCommandId }}）</span>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+                <div v-else class="hw-empty-block">
+                  <p>等待首帧遥测触发 Laya 边缘评估流水线...</p>
+                  <p class="hw-muted">收到 <code>labguard/stm32/telemetry</code> 后此处将实时展示状态文本与门控结果。</p>
+                </div>
+
+                <!-- DeepSeek 自然语言对话控制与边缘自定义盯盘助手 -->
+                <div class="hw-llm-assistant">
+                  <div class="hw-assistant-head">
+                    <div class="hw-assistant-title-group">
+                      <span class="hw-assistant-title">DeepSeek 对话控制与自定义盯盘</span>
+                      <span class="hw-tag is-primary">盯盘 {{ activeWatchRuleCount }} 条</span>
+                      <button v-if="unreadAlertCount > 0" type="button"
+                              class="hw-tag is-danger hw-tag-btn"
+                              @click="ackWatchAlerts(null)"
+                              title="点击标记所有盯盘预警为已阅">
+                        {{ unreadAlertCount }} 条预警 · 已阅
+                      </button>
+                    </div>
+                    <div class="hw-assistant-tools">
+                      <button type="button" class="hw-btn hw-btn-xs" @click="openPromptModal">系统提示词</button>
+                      <button v-if="chatMessages.length" type="button" class="hw-btn hw-btn-xs" @click="clearLlmChat">清空对话</button>
+                    </div>
+                  </div>
+
+                  <!-- 未读自定义盯盘预警高亮条 -->
+                  <div v-if="latestUnreadAlert" role="alert" class="hw-watch-alert-banner"
+                       :class="latestUnreadAlert.severity === 'CRITICAL' ? 'is-critical' : 'is-warn'">
+                    <div class="hw-watch-alert-body">
+                      <span class="hw-tag" :class="latestUnreadAlert.severity === 'CRITICAL' ? 'is-danger' : 'is-warn'">盯盘预警</span>
+                      <span class="hw-watch-alert-text">{{ latestUnreadAlert.message }}</span>
+                    </div>
+                    <button type="button" class="hw-btn hw-btn-xs" @click="ackWatchAlerts(latestUnreadAlert.id)">已阅</button>
+                  </div>
+
+                  <!-- 当前已下沉至边缘侧的自定义盯盘规则条 -->
+                  <div class="hw-watch-rules-bar">
+                    <template v-if="watchRules.length">
+                      <span v-for="rule in watchRules" :key="rule.id"
+                            class="hw-watch-chip"
+                            :class="{ 'is-breached': rule.enabled && rule.currentlyBreached, 'is-paused': !rule.enabled }">
+                        <button type="button" class="hw-watch-chip-toggle"
+                                @click="toggleWatchRule(rule)"
+                                :title="rule.enabled ? '点击暂停此条盯盘' : '点击恢复此条盯盘'">
+                          <i class="hw-watch-dot" aria-hidden="true"></i>
+                          <span class="hw-watch-chip-name">{{ rule.name }}</span>
+                          <span class="hw-mono">{{ rule.conditionText }}</span>
+                          <span v-if="rule.triggerCount > 0" class="hw-mono hw-watch-count">({{ rule.triggerCount }})</span>
+                        </button>
+                        <button type="button" class="hw-watch-chip-del"
+                                @click="deleteWatchRule(rule)"
+                                :aria-label="'删除盯盘规则 ' + rule.name"
+                                title="删除该盯盘规则">×</button>
+                      </span>
+                    </template>
+                    <span v-else class="hw-watch-empty">
+                      暂无自定义盯盘 · 可直接吩咐 DeepSeek 阈值（边缘每 5s 巡检，越界自动通知）
+                    </span>
+                  </div>
+
+                  <!-- 对话消息与主动预警流 -->
+                  <div ref="chatStreamEl" class="hw-chat-stream" role="log" aria-live="polite" aria-label="DeepSeek 对话与盯盘通知记录">
+                    <div v-if="!chatMessages.length" class="hw-chat-quick">
+                      <span class="hw-chat-quick-label">快捷指令：</span>
+                      <button type="button" class="hw-quick-pill"
+                              @click="sendQuickPrompt('帮我盯着温度超过 24.5°C 或烟雾超过 35% 就通知我')">
+                        温度&gt;24.5°C / 烟雾&gt;35% 盯盘
+                      </button>
+                      <button type="button" class="hw-quick-pill"
+                              @click="sendQuickPrompt('分析当前实验室环境状态并给出节能建议')">
+                        分析当前环境
+                      </button>
+                      <button type="button" class="hw-quick-pill"
+                              @click="sendQuickPrompt('帮我把排风风扇建议调到 60%，其他执行器保持现状')">
+                        风扇建议调 60%
+                      </button>
+                    </div>
+
+                    <div v-for="msg in chatMessages" :key="msg.id"
+                         class="hw-chat-msg" :class="'is-' + msg.role">
+                      <div class="hw-chat-meta">
+                        <span class="hw-chat-sender">
+                          {{ msg.role === 'user' ? '管理员' : (msg.role === 'alert' ? '边缘盯盘哨兵' : (msg.model || 'DeepSeek')) }}
+                        </span>
+                        <span v-if="msg.riskLevel && msg.role !== 'user'" class="hw-tag" :class="llmRiskClass(msg.riskLevel)">
+                          {{ msg.riskLevel }}
+                        </span>
+                        <span class="hw-mono hw-muted">
+                          {{ formatTime(msg.createdAt) }}<template v-if="msg.latencyMs"> · {{ msg.latencyMs }}ms</template>
+                        </span>
+                      </div>
+
+                      <div class="hw-chat-bubble">{{ msg.content }}</div>
+
+                      <!-- 对话变更的盯盘规则回执 -->
+                      <div v-if="(msg.addedRules && msg.addedRules.length) || (msg.removedRuleIds && msg.removedRuleIds.length) || msg.clearedAllRules"
+                           class="hw-chat-rule-tags">
+                        <span v-for="r in (msg.addedRules || [])" :key="r.id" class="hw-tag is-ok">
+                          + 已设盯盘：{{ r.name }} ({{ r.conditionText }})
+                        </span>
+                        <span v-if="msg.clearedAllRules" class="hw-tag is-neutral">已清空全部盯盘规则</span>
+                        <span v-else-if="msg.removedRuleIds && msg.removedRuleIds.length" class="hw-tag is-neutral">
+                          - 已移除 {{ msg.removedRuleIds.length }} 条盯盘规则
+                        </span>
+                      </div>
+
+                      <!-- 对话/主动预警给出的执行器控制建议（人工一键采纳） -->
+                      <div v-if="msg.suggestedAction" class="hw-chat-action-box">
+                        <div class="hw-chat-action-line">
+                          <span class="hw-tag is-primary">建议 {{ msg.suggestedAction.action }}</span>
+                          <span v-if="msg.suggestedAction.action === 'SET'" class="hw-mono">
+                            窗 {{ msg.suggestedAction.windowPct }}% / 扇 {{ msg.suggestedAction.fanPct }}% / 灯 {{ msg.suggestedAction.lightPct }}%
+                          </span>
+                          <span v-if="msg.suggestedAction.reason" class="hw-muted">{{ msg.suggestedAction.reason }}</span>
+                        </div>
+                        <div v-if="msg.suggestedAction.status === 'PENDING'" class="hw-chat-action-btns">
+                          <button type="button" class="hw-btn hw-btn-primary hw-btn-xs"
+                                  @click="adoptChatAction(msg)"
+                                  :disabled="llmChatActing || (isEstop && msg.suggestedAction.action === 'SET')">
+                            {{ llmChatActing ? '执行中...' : '采纳执行' }}
+                          </button>
+                          <button type="button" class="hw-btn hw-btn-xs"
+                                  @click="dismissChatAction(msg)" :disabled="llmChatActing">
+                            忽略
+                          </button>
+                        </div>
+                        <div v-else-if="msg.suggestedAction.status === 'ADOPTED'" class="hw-verified-badge">
+                          已采纳下发<span v-if="msg.suggestedAction.adoptedCommandId" class="hw-mono">（{{ msg.suggestedAction.adoptedCommandId }}）</span>
+                        </div>
+                        <div v-else class="hw-muted">已忽略该控制建议</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- IME 安全的自适应输入框（Enter 发送，Shift+Enter 换行） -->
+                  <form class="hw-chat-form" @submit.prevent="sendLlmChat">
+                    <label for="llm-chat-input" class="visually-hidden">向 DeepSeek 发送对话或自定义盯盘阈值</label>
+                    <textarea id="llm-chat-input" ref="chatInputEl" class="hw-chat-input"
+                              v-model="llmChatInput"
+                              @keydown="onChatKeydown"
+                              rows="2"
+                              placeholder="吩咐 DeepSeek 盯盘阈值（如：温度超 24.5°C 通知我）或提问控制... (Enter 发送)"
+                              :disabled="llmChatSending"></textarea>
+                    <button type="submit" class="hw-btn hw-btn-primary hw-chat-send"
+                            :disabled="llmChatSending || !llmChatInput.trim()">
+                      {{ llmChatSending ? '思考中...' : '发送' }}
+                    </button>
+                  </form>
+                </div>
+              </section>
+
+              <!-- 最近命令与硬件事件快览 -->
+              <section class="hw-card">
+                <div class="hw-card-header">
+                  <div class="hw-subtabs" role="tablist" aria-label="实时记录切换">
+                    <button type="button" role="tab" class="hw-subtab"
+                            :aria-selected="String(overviewFeedTab === 'commands')"
+                            :class="{ 'is-active': overviewFeedTab === 'commands' }"
+                            @click="overviewFeedTab = 'commands'">
+                      最近指令 ({{ recentCommands.length }})
+                    </button>
+                    <button type="button" role="tab" class="hw-subtab"
+                            :aria-selected="String(overviewFeedTab === 'events')"
+                            :class="{ 'is-active': overviewFeedTab === 'events' }"
+                            @click="overviewFeedTab = 'events'">
+                      设备与审计事件 ({{ overviewEvents.length }})
+                    </button>
+                  </div>
+                  <button type="button" class="hw-link-btn" @click="switchTab('audit')">查看全部 →</button>
+                </div>
+
+                <!-- 最近命令微表格 -->
+                <div v-show="overviewFeedTab === 'commands'" tabindex="0" role="region"
+                     aria-label="最近控制指令列表" class="table-wrapper hw-table-compact">
+                  <table>
+                    <caption class="visually-hidden">最近下发的控制命令与 ACK 状态</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">时间</th>
+                        <th scope="col">操作 / 目标</th>
+                        <th scope="col">来源</th>
+                        <th scope="col">状态</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="cmd in recentCommands.slice(0, 10)" :key="cmd.id">
+                        <td class="hw-mono">{{ formatTime(cmd.createdAt) }}</td>
+                        <td class="hw-mono">
+                          <strong>{{ (cmd.op || '').toUpperCase() }}</strong>
+                          <span v-if="cmd.op === 'set'" class="hw-muted">
+                            W{{ cmd.windowPct }} F{{ cmd.fanPct }} L{{ cmd.lightPct }}
+                          </span>
+                        </td>
+                        <td>
+                          <span class="hw-chip">{{ cmd.source === 'auto' ? '自动' : '人工' }}</span>
+                        </td>
+                        <td>
+                          <span class="hw-tag" :class="cmdStateClass(cmd.state)" :title="cmd.error || ''">{{ cmd.state }}</span>
+                        </td>
+                      </tr>
+                      <tr v-if="!recentCommands.length">
+                        <td colspan="4" class="hw-empty-cell">暂无下发命令，可在左侧控制舱发送 SET / GET / STOP。</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <!-- 设备与审计事件微列表 -->
+                <div v-show="overviewFeedTab === 'events'" class="hw-event-feed">
+                  <div v-if="lastDeviceEvent" class="hw-event-highlight">
+                    <span class="hw-tag is-warn">最新硬件事件</span>
+                    <strong class="hw-mono">{{ lastDeviceEvent.code || 'event' }}</strong>
+                    <span>{{ lastDeviceEvent.message || lastDeviceEvent.payload }}</span>
+                  </div>
+                  <ul class="hw-event-list" v-if="overviewEvents.length">
+                    <li v-for="ev in overviewEvents.slice(0, 8)" :key="ev.id" class="hw-event-item" @click="openPayloadModal(ev)">
+                      <span class="hw-mono hw-muted">{{ formatTime(ev.createdAt) }}</span>
+                      <span class="hw-tag" :class="eventTypeClass(ev.eventType)">{{ ev.eventType }}</span>
+                      <span class="hw-event-summary">{{ summarizeEvent(ev) }}</span>
+                    </li>
+                  </ul>
+                  <div v-else class="hw-empty-block hw-empty-sm">
+                    <p v-if="!links.rdsEnabled">当前未开启 MySQL 落库，开启后此处将实时滚动审计事件流。</p>
+                    <p v-else>暂无关键告警或控制审计事件。</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 视图 2：历史遥测与趋势回放 ==================== -->
+        <div v-show="activeTab === 'history'" class="hw-view">
+          <section class="hw-card hw-toolbar-card">
+            <div class="hw-toolbar">
+              <div class="hw-btn-group" role="group" aria-label="快捷时间范围选择">
+                <button type="button" class="hw-btn hw-btn-default"
+                        v-for="preset in historyPresets" :key="preset.minutes"
+                        :class="{ 'is-selected': historyRangeMinutes === preset.minutes }"
+                        @click="selectHistoryRange(preset.minutes)">
+                  {{ preset.label }}
+                </button>
+              </div>
+              <div class="hw-toolbar-right">
+                <span v-if="historyMeta.total !== null" class="hw-chip hw-mono">
+                  共 {{ historyMeta.total }} 条{{ historyMeta.sampled ? ' · 已均匀抽样 ' + historyItems.length + ' 点' : '' }}
+                </span>
+                <button type="button" class="hw-btn hw-btn-primary" @click="loadHistoryTelemetry" :disabled="historyLoading">
+                  {{ historyLoading ? '查询中...' : '刷新查询' }}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div v-if="historyError" class="hw-card hw-guidance-card">
+            <h2>历史遥测数据库暂未连接</h2>
+            <p>{{ historyError }}</p>
+            <div class="hw-code-hint">
+              启动示例（对接本地虚拟机 192.168.100.101:3307 Docker MySQL）：<br>
+              <code>$env:LABGUARD_RDS_ENABLED="true"; $env:LABGUARD_RDS_USERNAME="root"; $env:LABGUARD_RDS_PASSWORD="&lt;password&gt;"</code>
+            </div>
+          </div>
+
+          <template v-else>
+            <section class="hw-card">
+              <div class="hw-card-header">
+                <div>
+                  <h2 class="hw-card-title">历史环境趋势回放（支持底部滑块缩放）</h2>
+                  <p class="hw-card-sub">来自 MySQL / 华为云 RDS <code>labguard_telemetry</code> 表 · 叠加 Laya ACT/ESCALATE 触发时刻</p>
+                </div>
+              </div>
+              <div ref="historyChartEl" class="hw-chart-box hw-chart-tall" aria-label="历史遥测趋势图"></div>
+            </section>
+
+            <section class="hw-card">
+              <div class="hw-card-header">
+                <h2 class="hw-card-title">遥测明细台账（最新 200 条）</h2>
+              </div>
+              <div tabindex="0" role="region" aria-label="历史遥测数据表" class="table-wrapper hw-table-scroll">
+                <table>
+                  <caption class="visually-hidden">历史遥测与当帧 Laya 决策明细</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">接收时间</th>
+                      <th scope="col">SEQ</th>
+                      <th scope="col">温度 (°C)</th>
+                      <th scope="col">湿度 (%)</th>
+                      <th scope="col">亮度 (%)</th>
+                      <th scope="col">烟雾 (%)</th>
+                      <th scope="col">窗 / 扇 / 灯</th>
+                      <th scope="col">安全态</th>
+                      <th scope="col">Laya 决策</th>
+                      <th scope="col">来源</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in historyItems.slice(0, 200)" :key="row.id || row.receivedAt">
+                      <td class="hw-mono">{{ formatDateTime(row.receivedAt) }}</td>
+                      <td class="hw-mono">{{ row.seq != null ? row.seq : '--' }}</td>
+                      <td class="hw-mono">{{ fmtNum(row.tempC, 1) }}</td>
+                      <td class="hw-mono">{{ fmtNum(row.humidityPct, 1) }}</td>
+                      <td class="hw-mono">{{ fmtNum(row.lightLux, 0) }}</td>
+                      <td class="hw-mono" :class="{ 'hw-text-danger': row.smokePct >= targets.smokeThresholdPpm }">
+                        {{ fmtNum(row.smokePct, 0) }}
+                      </td>
+                      <td class="hw-mono">{{ fmtNum(row.windowPct, 0) }} / {{ fmtNum(row.fanPct, 0) }} / {{ fmtNum(row.lightPct, 0) }}</td>
+                      <td>
+                        <span class="hw-tag" :class="row.safety === 'estop' ? 'is-danger' : 'is-ok'">
+                          {{ row.safety || 'ok' }}
+                        </span>
+                      </td>
+                      <td>
+                        <span v-if="row.decisionAction" class="hw-tag" :class="actionTagClass(row.decisionAction)">
+                          {{ row.decisionAction }}
+                          <span v-if="row.decisionConfidence != null" class="hw-mono"> {{ fmtNum(row.decisionConfidence, 2) }}</span>
+                        </span>
+                        <span v-else class="hw-muted">--</span>
+                      </td>
+                      <td class="hw-mono">{{ row.source || '--' }}</td>
+                    </tr>
+                    <tr v-if="!historyItems.length">
+                      <td colspan="10" class="hw-empty-cell">所选时间段内暂无遥测落库记录。</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </template>
+        </div>
+
+        <!-- ==================== 视图 3：指令追踪与安全审计中心 ==================== -->
+        <div v-show="activeTab === 'audit'" class="hw-view">
+          <section class="hw-card">
+            <div class="hw-card-header">
+              <div>
+                <h2 class="hw-card-title">控制指令全生命周期台账</h2>
+                <p class="hw-card-sub">
+                  {{ auditCmdFallback ? '数据库未启用，当前展示边缘内存最近指令缓存' : '持久化自 labguard_command 表（追踪 PUBLISHED → APPLIED / REJECTED / TIMEOUT）' }}
+                </p>
+              </div>
+              <button type="button" class="hw-btn hw-btn-default" @click="loadAuditCenter">刷新台账</button>
+            </div>
+            <div tabindex="0" role="region" aria-label="控制指令全生命周期记录表" class="table-wrapper hw-table-scroll">
+              <table>
+                <caption class="visually-hidden">命令下发与回执全生命周期台账</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">下发时间</th>
+                    <th scope="col">命令 ID</th>
+                    <th scope="col">操作</th>
+                    <th scope="col">三路目标 (W/F/L)</th>
+                    <th scope="col">来源</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">ACK 来源</th>
+                    <th scope="col">耗时</th>
+                    <th scope="col">原因 / 错误</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="cmd in auditCommands" :key="cmd.id">
+                    <td class="hw-mono">{{ formatDateTime(cmd.createdAt) }}</td>
+                    <td class="hw-mono">{{ cmd.id }}</td>
+                    <td class="hw-mono"><strong>{{ (cmd.op || '').toUpperCase() }}</strong></td>
+                    <td class="hw-mono">
+                      <span v-if="cmd.op === 'set'">{{ cmd.windowPct }}% / {{ cmd.fanPct }}% / {{ cmd.lightPct }}%</span>
+                      <span v-else class="hw-muted">--</span>
+                    </td>
+                    <td><span class="hw-chip">{{ cmd.source === 'auto' ? '自动闭环' : '人工下发' }}</span></td>
+                    <td><span class="hw-tag" :class="cmdStateClass(cmd.state)">{{ cmd.state }}</span></td>
+                    <td class="hw-mono">{{ cmd.ackSource || '--' }}</td>
+                    <td class="hw-mono">{{ cmdLatency(cmd) }}</td>
+                    <td class="hw-cell-reason" :class="{ 'hw-text-danger': !!cmd.error }">
+                      {{ cmd.error || cmd.reason || '--' }}
+                    </td>
+                  </tr>
+                  <tr v-if="!auditCommands.length">
+                    <td colspan="9" class="hw-empty-cell">暂无命令记录。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="hw-card">
+            <div class="hw-card-header">
+              <div>
+                <h2 class="hw-card-title">安全与系统审计事件流（labguard_audit）</h2>
+                <p class="hw-card-sub">点击任意一行可查看完整原始 JSON 审计载荷</p>
+              </div>
+              <div class="hw-card-tools">
+                <div class="hw-btn-group" role="group" aria-label="审计事件类型筛选">
+                  <button type="button" class="hw-btn hw-btn-xs"
+                          v-for="t in eventTypeFilters" :key="t.value"
+                          :class="{ 'is-selected': auditTypeFilter === t.value }"
+                          @click="selectAuditType(t.value)">
+                    {{ t.label }}
+                  </button>
+                </div>
+                <label class="hw-checkbox-label">
+                  <input type="checkbox" v-model="auditExcludeNoop" @change="loadAuditEvents">
+                  <span>过滤稳态 NOOP</span>
+                </label>
+              </div>
+            </div>
+
+            <div v-if="auditEventsError" class="hw-empty-block">
+              <p>{{ auditEventsError }}</p>
+            </div>
+            <div v-else tabindex="0" role="region" aria-label="安全与系统审计事件表" class="table-wrapper hw-table-scroll">
+              <table>
+                <caption class="visually-hidden">安全与审计事件记录</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">时间</th>
+                    <th scope="col">事件类型</th>
+                    <th scope="col">设备 / 模块</th>
+                    <th scope="col">摘要</th>
+                    <th scope="col">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="ev in auditEvents" :key="ev.id">
+                    <td class="hw-mono">{{ formatDateTime(ev.createdAt) }}</td>
+                    <td><span class="hw-tag" :class="eventTypeClass(ev.eventType)">{{ ev.eventType }}</span></td>
+                    <td class="hw-mono">{{ ev.deviceId || '--' }} / {{ ev.module || '--' }}</td>
+                    <td class="hw-cell-summary">{{ summarizeEvent(ev) }}</td>
+                    <td>
+                      <button type="button" class="hw-link-btn" @click="openPayloadModal(ev)">查看 JSON</button>
+                    </td>
+                  </tr>
+                  <tr v-if="!auditEvents.length">
+                    <td colspan="5" class="hw-empty-cell">暂无匹配的审计记录。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- ==================== 视图 4：云边协同架构与帕累托门控沙盒 ==================== -->
+        <div v-show="activeTab === 'pareto'" class="hw-view">
+          <!-- 华为云端边协同架构图谱 -->
+          <section class="hw-card">
+            <div class="hw-card-header">
+              <div>
+                <h2 class="hw-card-title">华为云端边协同架构与 CodeArts Skill 态势</h2>
+                <p class="hw-card-sub">本地毫秒级联锁 + Laya 不确定性门控 + DCS Redis 热窗口 + RDS MySQL 落库 + OBS 冷归档</p>
+              </div>
+            </div>
+            <div class="hw-arch-grid">
+              <div class="hw-arch-node">
+                <div class="hw-arch-step">01 · 感知与硬联锁</div>
+                <h3>STM32 + ESP32 网关</h3>
+                <p>v1.1 契约 5s 节流 + 事件突破；Skill <code>lab-safety-interlock</code> 纯内存同步判定，烟雾 ≥50% 或 PB1 急停毫秒级接管。</p>
+                <div class="hw-arch-badges">
+                  <span class="hw-tag" :class="boolClass(links.esp32Online)">ESP32 {{ boolLabel(links.esp32Online) }}</span>
+                  <span class="hw-tag" :class="boolClass(links.stm32Online)">STM32 {{ boolLabel(links.stm32Online) }}</span>
+                </div>
+              </div>
+
+              <div class="hw-arch-node">
+                <div class="hw-arch-step">02 · 边缘智能决策</div>
+                <h3>BuildStateText + Laya 模型</h3>
+                <p>唯一化 Skill <code>lab-telemetry-feature</code> 消除分布鸿沟；<code>lab-env-assess</code> 封装微调 Laya（96.3% 准确率，温度已校准）实现可调 operating point。</p>
+                  <div class="hw-arch-badges">
+                    <span class="hw-tag" :class="layaPillClass">{{ layaPillText }}</span>
+                    <span class="hw-tag" :class="llmPillClass">{{ llmPillText }}</span>
+                  </div>
+              </div>
+
+              <div class="hw-arch-node">
+                <div class="hw-arch-step">03 · 实时热数据层</div>
+                <h3>华为云 DCS Redis</h3>
+                <p>承载 180 条 / 180s 遥测滑动窗口、命令 ACK 任务态、设备在线快照与 <code>SET NX PX</code> 分布式互斥锁。</p>
+                <div class="hw-arch-badges">
+                  <span class="hw-tag" :class="links.redisHealthy ? 'is-ok' : 'is-warn'">
+                    Redis {{ links.redisHealthy ? '已连接' : '降级中' }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="hw-arch-node">
+                <div class="hw-arch-step">04 · 落库与云协同</div>
+                <h3>RDS MySQL · OBS · IoTDA</h3>
+                <p>HikariCP 异步批量落库（当前对接 <code>192.168.100.101:3307</code>，上云零代码切 RDS）；OBS/本地 JSONL 常驻归档；IoTDA 标准化物模型桥接。</p>
+                <div class="hw-arch-badges">
+                  <span class="hw-tag" :class="rdsPillClass">{{ rdsPillText }}</span>
+                  <span class="hw-tag" :class="links.obsEnabled ? 'is-ok' : 'is-neutral'">{{ links.obsEnabled ? 'OBS 云归档' : '本地 JSONL' }}</span>
+                  <span class="hw-tag" :class="links.iotdaEnabled ? 'is-ok' : 'is-neutral'">IoTDA {{ links.iotdaEnabled ? '已启用' : '待联调' }}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 帕累托门控在线交互沙盒 -->
+          <div class="hw-grid-main">
+            <section class="hw-card">
+              <div class="hw-card-header">
+                <div>
+                  <h2 class="hw-card-title">成本-可靠性帕累托前沿演练沙盒（实时调用后端 /api/assess）</h2>
+                  <p class="hw-card-sub">拖动 <code>escalateCost</code> 或模拟传感器异常，在不影响物理设备的情况下实时演示 NOOP / ACT / ESCALATE 切换</p>
+                </div>
+                <div class="hw-preset-group">
+                  <button type="button" class="hw-btn hw-btn-xs" @click="applySimPreset('normal')">稳态常态</button>
+                  <button type="button" class="hw-btn hw-btn-xs" @click="applySimPreset('hot')">高温偏离</button>
+                  <button type="button" class="hw-btn hw-btn-xs" @click="applySimPreset('missing')">传感器缺失</button>
+                  <button type="button" class="hw-btn hw-btn-xs" @click="applySimPreset('smoke')">烟雾超限</button>
+                </div>
+              </div>
+
+              <div class="hw-sim-grid">
+                <div class="hw-sim-col">
+                  <h3 class="hw-sim-subtitle">模拟传感输入</h3>
+                  <div class="hw-sim-field">
+                    <label for="sim-temp">温度 (°C)：<strong class="hw-mono">{{ sim.tempMissing ? '缺失 (NaN)' : sim.tempC }}</strong></label>
+                    <input id="sim-temp" type="range" min="10" max="40" step="0.5" v-model.number="sim.tempC" :disabled="sim.tempMissing" @change="runSimulation">
+                  </div>
+                  <div class="hw-sim-field">
+                    <label for="sim-hum">湿度 (%)：<strong class="hw-mono">{{ sim.humidityPct }}</strong></label>
+                    <input id="sim-hum" type="range" min="15" max="90" step="1" v-model.number="sim.humidityPct" @change="runSimulation">
+                  </div>
+                  <div class="hw-sim-field">
+                    <label for="sim-lux">相对亮度 (%)：<strong class="hw-mono">{{ sim.lux }}</strong></label>
+                    <input id="sim-lux" type="range" min="0" max="100" step="1" v-model.number="sim.lux" @change="runSimulation">
+                  </div>
+                  <div class="hw-sim-field">
+                    <label for="sim-smoke">MQ-2 烟雾 (%)：<strong class="hw-mono">{{ sim.smokePpm }}</strong></label>
+                    <input id="sim-smoke" type="range" min="10" max="90" step="1" v-model.number="sim.smokePpm" @change="runSimulation">
+                  </div>
+                  <label class="hw-checkbox-label">
+                    <input type="checkbox" v-model="sim.tempMissing" @change="runSimulation">
+                    <span>模拟温度传感器脱落（注入 NaN 观察低置信度升云）</span>
+                  </label>
+                </div>
+
+                <div class="hw-sim-col">
+                  <h3 class="hw-sim-subtitle">可调 Operating Point（帕累托门控参数）</h3>
+                  <div class="hw-sim-field">
+                    <label for="sim-esc">云端升级代价 (escalateCost)：<strong class="hw-mono">{{ sim.escalateCost }}</strong></label>
+                    <input id="sim-esc" type="range" min="0.2" max="10" step="0.2" v-model.number="sim.escalateCost" @change="runSimulation">
+                  </div>
+                  <div class="hw-sim-field">
+                    <label for="sim-wrong">误动作代价 (costWrongAct)：<strong class="hw-mono">{{ sim.costWrongAct }}</strong></label>
+                    <input id="sim-wrong" type="range" min="1" max="15" step="0.5" v-model.number="sim.costWrongAct" @change="runSimulation">
+                  </div>
+                  <div class="hw-sim-field">
+                    <label for="sim-conf">置信度门槛 (confidenceThreshold)：<strong class="hw-mono">{{ sim.confidenceThreshold }}</strong></label>
+                    <input id="sim-conf" type="range" min="0.3" max="0.95" step="0.05" v-model.number="sim.confidenceThreshold" @change="runSimulation">
+                  </div>
+                  <div class="hw-preset-group">
+                    <button type="button" class="hw-btn hw-btn-primary" @click="runSimulation" :disabled="simLoading">
+                      {{ simLoading ? '推演中...' : '执行实时门控推演' }}
+                    </button>
+                    <button type="button" class="hw-btn hw-btn-default" @click="triggerLlmReview(true)" :disabled="llmRequesting || links.llmInFlight">
+                      {{ (llmRequesting || links.llmInFlight) ? '云端复核中...' : '送 DeepSeek 沙盒复核' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="simResult" class="hw-sim-output">
+                <div class="hw-verdict-box" :class="actionBoxClass(simResult.action)">
+                  <div class="hw-verdict-left">
+                    <span class="hw-verdict-code hw-mono">{{ simResult.action }}</span>
+                    <span class="hw-verdict-desc">
+                      风险 {{ fmtNum(simResult.degradeRisk, 3) }} · 置信度 {{ fmtNum(simResult.confidence, 3) }} · 紧迫度 {{ fmtNum(simResult.urgency, 3) }}
+                    </span>
+                  </div>
+                  <span class="hw-verdict-interlock" :class="simInterlock && simInterlock.triggered ? 'is-danger' : 'is-safe'">
+                    {{ simInterlock && simInterlock.triggered ? '硬联锁触发' : '联锁正常' }}
+                  </span>
+                </div>
+                <div class="hw-state-text-block">
+                  <div class="hw-state-text-label">推演状态文本（BuildStateText.build 产出）</div>
+                  <code class="hw-state-text-code">{{ simResult.stateText }}</code>
+                </div>
+                <ul class="hw-reasons">
+                  <li v-for="(r, i) in simResult.reasons" :key="i">{{ r }}</li>
+                </ul>
+              </div>
+            </section>
+
+            <section class="hw-card">
+              <div class="hw-card-header">
+                <div>
+                  <h2 class="hw-card-title">门控决策边界曲线（actLoss vs escalateLoss）</h2>
+                  <p class="hw-card-sub">随着 escalateCost 上移，系统在“本地自治”与“升级云端”间平滑移动平衡点</p>
+                </div>
+              </div>
+              <div ref="paretoChartEl" class="hw-chart-box" aria-label="帕累托门控损失对比曲线图"></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- 原生 <dialog>：紧急停止二次确认弹窗（遵循 Modern Web Guidance） -->
+    <dialog ref="stopDialogEl" class="hw-dialog" aria-labelledby="stop-dialog-title">
+      <h1 id="stop-dialog-title" class="hw-dialog-title">确认下发紧急停止（STOP）？</h1>
+      <p class="hw-dialog-desc">
+        该指令拥有最高抢占优先级，将立即把窗户舵机、排风风扇与 LED 照明全部归零（0 / 0 / 0），并打断当前等待 ACK 的普通 SET 指令。
+      </p>
+      <form method="dialog" class="hw-dialog-actions" @submit="onStopDialogSubmit">
+        <button type="submit" value="cancel" class="hw-btn hw-btn-default" autofocus>取消</button>
+        <button type="submit" value="confirm" class="hw-btn hw-btn-danger">确认立即急停</button>
+      </form>
+    </dialog>
+
+    <!-- 原生 <dialog>：审计事件 JSON 载荷查看弹窗 -->
+    <dialog ref="payloadDialogEl" class="hw-dialog hw-dialog-wide" aria-labelledby="payload-dialog-title" closedby="any">
+      <div class="hw-dialog-head-row">
+        <h1 id="payload-dialog-title" class="hw-dialog-title">
+          审计事件详情 <span v-if="selectedAuditEvent" class="hw-mono">#{{ selectedAuditEvent.id }}</span>
+        </h1>
+        <button type="button" class="hw-btn hw-btn-xs" @click="closePayloadModal">关闭</button>
+      </div>
+      <div v-if="selectedAuditEvent" class="hw-payload-meta">
+        <span class="hw-tag" :class="eventTypeClass(selectedAuditEvent.eventType)">{{ selectedAuditEvent.eventType }}</span>
+        <span class="hw-mono">{{ formatDateTime(selectedAuditEvent.createdAt) }}</span>
+        <span class="hw-muted">设备 {{ selectedAuditEvent.deviceId || '--' }} · 模块 {{ selectedAuditEvent.module || '--' }}</span>
+      </div>
+      <pre class="hw-json-pre hw-mono">{{ formattedSelectedPayload }}</pre>
+      <form method="dialog" class="hw-dialog-actions">
+        <button type="submit" value="close" class="hw-btn hw-btn-primary" autofocus>关闭</button>
+      </form>
+    </dialog>
+
+    <!-- 原生 <dialog>：DeepSeek 系统提示词查看与附加守则实时注入弹窗 -->
+    <dialog ref="promptDialogEl" class="hw-dialog hw-dialog-wide" aria-labelledby="prompt-dialog-title" closedby="any">
+      <div class="hw-dialog-head-row">
+        <h1 id="prompt-dialog-title" class="hw-dialog-title">DeepSeek 系统提示词（实时注入）</h1>
+        <button type="button" class="hw-btn hw-btn-xs" @click="closePromptModal">关闭</button>
+      </div>
+      <p class="hw-dialog-desc hw-prompt-desc">
+        每次调用 DeepSeek 都会自动注入基础安全与契约提示词（<code class="hw-mono">{{ systemPromptInfo.promptPath || 'prompts/deepseek-labguard-system.txt' }}</code>）+
+        实时 <code>BuildStateText</code> 状态文本 + 当前活跃盯盘规则。你还可在下方追加实验室专属守则。
+      </p>
+      <div class="hw-prompt-editor">
+        <label for="extra-prompt-input" class="hw-prompt-label">管理员附加守则（可选，保存后立即注入后续所有对话与主动预警）</label>
+        <textarea id="extra-prompt-input" class="hw-prompt-textarea" rows="3"
+                  v-model="extraPromptDraft"
+                  placeholder="例如：晚间 20:00 后优先节能，若无人员实验请建议灯光归零；温度超过 24.5°C 时优先通风。"></textarea>
+        <div class="hw-prompt-editor-actions">
+          <button type="button" class="hw-btn hw-btn-primary hw-btn-xs"
+                  @click="saveExtraSystemPrompt" :disabled="savingPrompt">
+            {{ savingPrompt ? '保存中...' : '保存并注入' }}
+          </button>
+          <button type="button" class="hw-btn hw-btn-xs"
+                  @click="refreshSystemPromptInfo" :disabled="loadingPrompt">
+            刷新实时快照预览
+          </button>
+        </div>
+      </div>
+      <div class="hw-prompt-label">当前完整注入 System Prompt 预览</div>
+      <pre class="hw-json-pre hw-mono hw-prompt-pre">{{ systemPromptInfo.fullPromptPreview || '加载中...' }}</pre>
+      <form method="dialog" class="hw-dialog-actions">
+        <button type="submit" value="close" class="hw-btn hw-btn-default" autofocus>关闭</button>
+      </form>
+    </dialog>
+
+    <!-- 全局轻量 Toast 提示（polite 播报） -->
+    <div class="hw-toast-stack" aria-live="polite" aria-atomic="true">
+      <div v-for="t in toasts" :key="t.id" class="hw-toast" :class="'is-' + t.level">
+        <span>{{ t.text }}</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/vue.global.prod.js"></script>
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

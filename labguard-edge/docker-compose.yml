@@ -1,0 +1,39 @@
+version: "3.8"
+
+# 本地/边缘演示栈：edge + Redis + MySQL。
+# 华为云上把 Redis/RDS 换成云实例，edge 仍用同一镜像。
+services:
+  edge:
+    build: .
+    image: labguard-edge:0.1.0
+    ports:
+      - "8080:8080"
+    environment:
+      LABGUARD_MQTT_USERNAME: ${LABGUARD_MQTT_USERNAME:-labguard}
+      LABGUARD_MQTT_PASSWORD: ${LABGUARD_MQTT_PASSWORD:-}
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: "6379"
+      LABGUARD_RDS_ENABLED: "true"
+      LABGUARD_RDS_URL: jdbc:mysql://mysql:3306/labguard?useSSL=false&serverTimezone=Asia/Shanghai
+      LABGUARD_RDS_USERNAME: labguard
+      LABGUARD_RDS_PASSWORD: ${MYSQL_PASSWORD:-labguard}
+    depends_on:
+      - redis
+      - mysql
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: labguard
+      MYSQL_USER: labguard
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-labguard}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./docs/sql:/docker-entrypoint-initdb.d:ro

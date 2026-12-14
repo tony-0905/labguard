@@ -1,0 +1,130 @@
+server:
+  port: 8080
+
+spring:
+  redis:
+    host: 192.168.100.101
+    port: 6379
+    password:
+    timeout: 2s
+  autoconfigure:
+    # 默认不启用数据源；labguard.rds.enabled=true 时由 JdbcAuditService 自行建连接
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
+
+labguard:
+  targets:
+    # 实机实验室目标区间（放宽 temp-max 至 24.0℃ 适配当前 23.1℃ 室温，避免边界误报升级）
+    temp-min: 19.5
+    temp-max: 24.0
+    humidity-min: 36.0
+    humidity-max: 47.0
+    lux-min: 24.0
+    lux-max: 55.0
+    smoke-threshold-ppm: 50.0
+    gas-threshold-ppm: 100.0
+  assess:
+    # 帕累托 operating point：escalate 成本越高，越倾向本地 ACT；越低越倾向升级云端。
+    escalate-cost: 1.0
+    # 误动作代价，用于和 escalate 成本比较。
+    cost-wrong-act: 5.0
+    # 置信度低于该值时，风险偏高则升级而不是本地动作。
+    confidence-threshold: 0.6
+  redis:
+    telemetry-window-key: labguard:telemetry:window
+    telemetry-window-capacity: 180
+    telemetry-window-ttl-seconds: 180
+    task-state-ttl-seconds: 3600
+    lock-ttl-seconds: 10
+  mqtt:
+    # 联调：连接本机虚拟机（NAT 网段 192.168.100.0/24）里的 EMQX。
+    # 硬件侧通过 Windows 热点网段 192.168.137.1:1883 接入（见 vmnetnat.conf 端口转发）。
+    enabled: true
+    broker-url: tcp://192.168.100.101:1883
+    client-id: labguard-edge-host
+    # 凭据只从环境变量注入，切勿把真实账号密码写进仓库。
+    username: ${LABGUARD_MQTT_USERNAME:}
+    password: ${LABGUARD_MQTT_PASSWORD:}
+    qos: 1
+    keep-alive-seconds: 30
+    clean-session: true
+    telemetry-topics:
+      - labguard/stm32/telemetry
+      - labguard/stm32/event
+      - labguard/stm32/status
+      - labguard/esp32/status
+      - labguard/esp32/state/+
+    command-topic: labguard/esp32/command
+    ack-topic: labguard/esp32/ack
+    event-topic: labguard/stm32/event
+  command:
+    id-prefix: pc-
+    # 契约：下发后 6 秒内等 ACK
+    ack-timeout-seconds: 6
+    # 契约：单条下行报文控制在 512 字节以内
+    max-payload-bytes: 512
+    # 自动控制同值去重窗口
+    dedupe-ttl-seconds: 60
+  pipeline:
+    # 默认关闭自动下发，联调确认硬件后再打开
+    auto-command-enabled: false
+    # Laya 评估异步执行，避免阻塞 MQTT 回调与 ACK 接收
+    async-assess-enabled: true
+  rds:
+    # 本地联调默认对接虚拟机 192.168.100.101:3307 Docker MySQL；上云时由环境变量切华为云 RDS
+    enabled: ${LABGUARD_RDS_ENABLED:false}
+    url: ${LABGUARD_RDS_URL:jdbc:mysql://192.168.100.101:3307/labguard?useSSL=false&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    username: ${LABGUARD_RDS_USERNAME:root}
+    password: ${LABGUARD_RDS_PASSWORD:}
+    table: labguard_audit
+    telemetry-retention-days: 30
+    audit-retention-days: 90
+    command-retention-days: 90
+    noop-audit-interval-seconds: 60
+    pool-max-size: 5
+    connection-timeout-millis: 2000
+    queue-capacity: 1000
+    batch-size: 20
+    flush-interval-millis: 1000
+  obs:
+    # 华为云 OBS 归档；false 时写本地 data/archive
+    enabled: false
+    archive-when-rds-disabled: true
+    local-dir: data/archive
+    endpoint: ${LABGUARD_OBS_ENDPOINT:}
+    ak: ${LABGUARD_OBS_AK:}
+    sk: ${LABGUARD_OBS_SK:}
+    bucket: ${LABGUARD_OBS_BUCKET:}
+    prefix: labguard/audit/
+  iotda:
+    # 华为云 IoTDA 设备侧桥接；未开通时保持 false
+    enabled: false
+    server-uri: ${LABGUARD_IOTDA_URI:}
+    device-id: ${LABGUARD_IOTDA_DEVICE_ID:}
+    secret: ${LABGUARD_IOTDA_SECRET:}
+    service-id: env
+    qos: 1
+  laya:
+    # 本地 laya 推理服务；关闭时评估使用规则打分
+    enabled: false
+    url: http://127.0.0.1:8765/predict
+    model: laya
+    timeout-millis: 4500
+  llm:
+    # 云端大模型复核（仅 Action.ESCALATE 或人工触发时异步调用；兼容 DeepSeek 与华为云 ModelArts MaaS）
+    enabled: ${LABGUARD_LLM_ENABLED:false}
+    provider: ${LABGUARD_LLM_PROVIDER:deepseek}
+    base-url: ${LABGUARD_LLM_BASE_URL:https://api.deepseek.com}
+    api-key: ${LABGUARD_LLM_API_KEY:}
+    model: ${LABGUARD_LLM_MODEL:deepseek-chat}
+    timeout-millis: 15000
+    temperature: 0.1
+    max-tokens: 512
+    cooldown-seconds: 30
+    system-prompt-path: classpath:prompts/deepseek-labguard-system.txt
+    extra-system-prompt: ${LABGUARD_LLM_EXTRA_PROMPT:}
+    chat-temperature: 0.2
+    chat-max-tokens: 768
+    watch-alert-llm-cooldown-seconds: 60

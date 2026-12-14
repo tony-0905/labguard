@@ -1,0 +1,30 @@
+﻿# 真实凭据与本地私密配置：任何层级都不得入库
+credentials.txt
+!credentials.example.txt
+.env.local
+*.env.local
+
+# 鏈湴杩愯浜х墿
+teammate-kit/data/
+labguard-edge/data/
+laya-service/data/
+laya-service/models/
+laya-service/incoming/
+laya-gpu-train-kit/
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Java / Maven
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# CodeArts 本地代码索引缓存（skills/rule 仍需提交）
+**/.codeartsdoer/.codebase/
