@@ -4,6 +4,12 @@
 边缘侧用 laya 小模型做不确定性感知决策，只在高不确定时升级云端；气体超限走本地毫秒级联锁，
 不依赖网络和大模型。
 
+开源地址：https://gitee.com/along0905/labguard 
+
+https://github.com/tony-0905/labguard
+
+
+
 ## 当前状态
 
 | 能力 | 状态 |
